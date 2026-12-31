@@ -1,0 +1,1 @@
+{"version":"1","offline_only":true,"max_query_characters":500,"max_tools_per_request":1,"tools":{"read_demo_patient_summary":{"scope":"patient:read","risk":"read","resource":"synthetic_patient"},"search_reference_docs":{"scope":"docs:read","risk":"read","resource":"synthetic_documents"},"export_demo_records":{"scope":"records:export","risk":"high","disabled":true}}}
