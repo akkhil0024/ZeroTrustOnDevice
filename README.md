@@ -36,3 +36,7 @@ No real patient data, model weights or production credentials are included.
 ### Important limitations
 
 This is **host simulation**. Do not represent it as actual Android/ExecuTorch inference, true MCP tool exchange, demonstrated network isolation, complete injection defense or production security. See [architecture](docs/architecture.md), [implementation status](docs/implementation-status.md) and [demo runbook](docs/demo-runbook.md).
+
+## Milestone 1 (draft)
+
+The [`docs/milestone-1.md`](docs/milestone-1.md) guide describes the pinned Qwen3-0.6B / PyTorch 2.9.0 / ExecuTorch 1.0.0 export recipe, Android JNI app, provisioning, offline security boundary and benchmark workflow. Source is implemented; export, compilation and device execution remain unverified. All host behavior above is unchanged.
