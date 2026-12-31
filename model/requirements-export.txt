@@ -1,0 +1,9 @@
+# Python 3.11 recommended; install matching v1.0.0 source checkout as documented.
+torch==2.9.0
+torchao==0.14.0
+executorch==1.0.0
+transformers==4.53.1
+torchtune==0.6.1
+torchvision==0.24.0
+torchaudio==2.9.0
+huggingface-hub==0.34.4
