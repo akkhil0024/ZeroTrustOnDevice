@@ -1,0 +1,15 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+.env
+*.pte
+*.pt
+*.safetensors
+*.apk
+*.aab
+build/
+dist/
+*.egg-info/
+*.jsonl
+!synthetic/*.jsonl
