@@ -26,7 +26,14 @@ class MainActivity : Activity() {
     private lateinit var bench: Button
     private lateinit var cancel: Button
     private var active = false
-    private val localAgent = LocalAgent(LocalPrincipal("synthetic-demo", setOf("patient:read","docs:read"), setOf("demo-001")))
+    private val localAgent = LocalAgent(LocalPrincipal("synthetic-demo", setOf("patient:read","docs:read"), setOf("demo-001")), { query,docs,scopes ->
+        val dir=File(filesDir,"retrieval")
+        val calibration=JSONObject(File(dir,"calibration.json").readText())
+        require(calibration.getString("manifest_sha256")==hashBytes(File(dir,"manifest.json").readBytes()))
+        val threshold=calibration.getDouble("threshold")
+        require(threshold.isFinite() && threshold in -1.0..1.0)
+        SemanticRetrieval(dir).use { it.retrieve(query,docs,scopes).filter { hit -> hit.second >= threshold } }
+    })
     private val stopTask = Runnable { requestStop(); status.text = "Time limit reached; stopping native generation." }
 
     override fun onCreate(savedInstanceState: Bundle?) {
