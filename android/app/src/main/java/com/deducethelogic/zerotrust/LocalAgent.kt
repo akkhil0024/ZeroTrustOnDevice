@@ -8,7 +8,7 @@ import java.util.UUID
 internal data class LocalPrincipal(val subject: String, val scopes: Set<String>, val patients: Set<String>)
 internal data class LocalResult(val trace: String, val allowed: Boolean, val reason: String, val text: String = "")
 internal data class LocalEvent(val trace: String, val decision: String, val previous: String, val hash: String)
-internal class LocalAgent(private val principal: LocalPrincipal) {
+internal class LocalAgent(private val principal: LocalPrincipal, private val semantic: ((String,List<Triple<String,String,String>>,Set<String>)->List<Pair<String,Double>>)? = null) {
     private val records = mapOf("demo-001" to "Synthetic Patient A: routine administrative check-in",
         "demo-002" to "Synthetic Patient B: routine document review")
     private val docs = listOf(
@@ -42,6 +42,11 @@ internal class LocalAgent(private val principal: LocalPrincipal) {
             "search_reference_docs" -> {
                 if (proposal.arguments.keys != setOf("query")) return finish(trace,false,"invalid_arguments")
                 if ("docs:read" !in principal.scopes) return finish(trace,false,"insufficient_scope")
+                if (semantic != null) {
+                    val hits = runCatching { semantic.invoke(proposal.arguments.getValue("query"),docs,principal.scopes) }.getOrElse { return finish(trace,false,"semantic_unavailable_or_uncalibrated") }
+                    if (hits.isEmpty()) return finish(trace,false,"semantic_abstain")
+                    return finish(trace,true,"semantic_retrieval",hits.joinToString("\n") { it.first })
+                }
                 val words = Regex("[a-z0-9]+").findAll(proposal.arguments.getValue("query").lowercase()).map { it.value }.toSet()
                 val hits = docs.filter { it.first in principal.scopes }.map { doc ->
                     doc to Regex("[a-z0-9]+").findAll((doc.second+" "+doc.third).lowercase()).map { it.value }.toSet().intersect(words).size
