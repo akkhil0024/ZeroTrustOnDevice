@@ -5,6 +5,12 @@ plugins {
 android {
     namespace = "com.deducethelogic.zerotrust"
     compileSdk = 35
+    flavorDimensions += "network"
+    productFlavors {
+        create("offline") { dimension = "network" }
+        create("connected") { dimension = "network"; applicationIdSuffix = ".connected" }
+    }
+    buildFeatures { buildConfig = true }
     defaultConfig {
         applicationId = "com.deducethelogic.zerotrust"
         minSdk = 26
