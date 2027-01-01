@@ -44,24 +44,32 @@ class MainActivity : Activity() {
             text = "Run governed synthetic tool demo"
             setOnClickListener {
                 if (!active) {
-                    val result = try {
+                    try {
                         val principal = LocalPrincipal("synthetic-demo",setOf("patient:read","docs:read"),setOf("demo-001"))
                         val (privateKey, publicKey) = DeviceKeys.load()
-                        val ledger = getSharedPreferences("signed_action_replay", MODE_PRIVATE)
-                        val gateway = SignedGateway(publicKey,principal,localAgent,{ nonce, expiry ->
-                            synchronized(DeviceKeys) {
-                                val now = System.currentTimeMillis()/1000
-                                val edit = ledger.edit()
-                                ledger.all.forEach { (k,v) -> if (v is Long && v <= now) edit.remove(k) }
-                                if (ledger.contains(nonce) || ledger.all.size >= 4096) false
-                                else edit.putLong(nonce,expiry).commit()
+                        val action = ActionSigner(privateKey,principal.subject).sign(localAgent.propose(input.text.toString()))
+                        val (approvalPrivate, approvalPublic) = DeviceKeys.load("ztod-human-approval-v1")
+                        val (auditPrivate, auditPublic) = DeviceKeys.load("ztod-audit-v1")
+                        fun reject() {
+                            try { ApprovalLedger(this,auditPrivate,auditPublic).use { it.reject(action) }; status.text="Human rejected; evidence recorded" }
+                            catch(e: Exception) { status.text="Rejected; evidence unavailable" }
+                        }
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Approve exact synthetic action?")
+                            .setMessage(action.proposal.tool + "\n" + action.proposal.arguments.toSortedMap().entries.joinToString("\n") { it.key + ": " + it.value } + "\nExpires in 60 seconds")
+                            .setPositiveButton("Approve") { _,_ ->
+                                try {
+                                    ApprovalLedger(this,auditPrivate,auditPublic).use { ledger ->
+                                        val result=ledger.execute(action,HumanApproval.issue(action,approvalPrivate),approvalPublic,publicKey,principal,localAgent)
+                                        val head=ledger.verify()
+                                        status.text="Human-reviewed local action"
+                                        output.text="Allowed: ${result.allowed}\nReason: ${result.reason}\n${result.text}\nEvidence head: ${head.second}"
+                                    }
+                                } catch(e: Exception) { status.text="Denied: approval or evidence unavailable"; output.text="" }
                             }
-                        })
-                        gateway.execute(ActionSigner(privateKey,principal.subject).sign(localAgent.propose(input.text.toString())))
-                    } catch (e: Exception) { localAgent.reject("identity_unavailable") }
-                    val event = localAgent.evidence().last()
-                    status.text = "Signed local tool demo (not model inference)"
-                    output.text = "Allowed: ${result.allowed}\nReason: ${result.reason}\n${result.text}\nTrace: ${result.trace}\nEvidence hash: ${event.hash}"
+                            .setNegativeButton("Reject") { _,_ -> reject() }
+                            .setOnCancelListener { reject() }.show()
+                    } catch(e: Exception) { status.text="Denied: identity unavailable"; output.text="" }
                 }
             }
         })
