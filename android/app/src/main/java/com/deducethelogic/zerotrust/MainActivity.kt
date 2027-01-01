@@ -79,10 +79,14 @@ class MainActivity : Activity() {
                             .setPositiveButton("Approve") { _,_ ->
                                 try {
                                     ApprovalLedger(this,auditPrivate,auditPublic).use { ledger ->
-                                        val result=ledger.execute(action,HumanApproval.issue(action,approvalPrivate),approvalPublic,publicKey,principal,localAgent)
+                                        val approval=HumanApproval.issue(action,approvalPrivate)
+                                        val result=LocalMcp(principal) { received ->
+                                            ledger.execute(action.copy(proposal=received),approval,approvalPublic,publicKey,principal,localAgent)
+                                        }.call(action.proposal)
                                         val head=ledger.verify()
                                         status.text="Human-reviewed local action"
                                         output.text="Allowed: ${result.allowed}\nReason: ${result.reason}\n${result.text}\nEvidence head: ${head.second}"
+                                        if(result.allowed && result.reason=="semantic_retrieval") generateGrounded(action.proposal.arguments.getValue("query"),result.text.lines(),head.second)
                                     }
                                 } catch(e: Exception) { status.text="Denied: approval or evidence unavailable"; output.text="" }
                             }
@@ -122,10 +126,43 @@ class MainActivity : Activity() {
                     if (!isFinishing && !isDestroyed && !stopRequested.get()) {
                         status.text=decision.reason
                         decision.proposal?.let { reviewProposal(it) }
+                        if(decision.proposal==null && decision.reason=="model_abstained_cloud_disabled" && BuildConfig.FLAVOR=="connected") offerCloud()
                     }
                 }
             }
         }
+    }
+    private fun generateGrounded(query:String, passages:List<String>, evidenceHead:String) {
+        if(active) return
+        active=true; stopRequested.set(false); cancel.isEnabled=true
+        worker.execute {
+            var answer="Abstained: generation unavailable"
+            try {
+                EdgeEngine(ModelBundle.load(File(filesDir,"model"))).use { local ->
+                    engine=local; local.load()
+                    val generated=StringBuilder()
+                    runOnUiThread { timer.postDelayed(stopTask,90000) }
+                    val sample=local.generate(query,evidence=passages) { chunk -> if(generated.length<2000) generated.append(chunk) }
+                    if(sample.optString("outcome")=="ok" && !stopRequested.get()) answer=GroundedAnswer.validate(generated.toString(),passages)
+                }
+            } catch(e:Exception) { } finally {
+                engine=null
+                runOnUiThread { timer.removeCallbacks(stopTask); active=false; cancel.isEnabled=false; output.text=answer+"\nRetrieval evidence head: "+evidenceHead }
+            }
+        }
+    }
+    private fun offerCloud() {
+        if(BuildConfig.FLAVOR!="connected" || active) return
+        val token=EditText(this).apply { hint="API key (not stored)"; inputType=129 }
+        android.app.AlertDialog.Builder(this).setTitle("Optional public cloud demo")
+            .setMessage("Only this fixed public prompt will be sent to api.openai.com: "+CloudEscalation.PUBLIC_PROMPT+"\nNo original query or retrieved records will be sent.")
+            .setView(token).setNegativeButton("Cancel",null).setPositiveButton("Send public prompt") { _,_ ->
+                val key=token.text.toString(); token.text.clear(); active=true
+                worker.execute {
+                    val answer=runCatching { CloudEscalation.request("https://api.openai.com/v1/chat/completions",key,true) }.getOrElse { "Cloud request failed" }
+                    runOnUiThread { active=false; output.text="Public cloud demo (not original query): "+answer }
+                }
+            }.show()
     }
     private fun requestStop() {
         stopRequested.set(true)
