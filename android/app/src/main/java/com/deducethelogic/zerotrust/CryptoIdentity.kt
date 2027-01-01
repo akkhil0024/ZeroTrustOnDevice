@@ -57,8 +57,7 @@ internal class SignedGateway(private val key: PublicKey, private val principal: 
     }
 }
 internal object DeviceKeys {
-    @Synchronized fun load(): Pair<PrivateKey,PublicKey> {
-        val alias = "ztod-action-signing-v1"
+    @Synchronized fun load(alias: String = "ztod-action-signing-v1"): Pair<PrivateKey,PublicKey> {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (!store.containsAlias(alias)) {
             KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC,"AndroidKeyStore").apply {
