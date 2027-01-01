@@ -24,6 +24,7 @@ internal class LocalAgent(private val principal: LocalPrincipal) {
         chain.add(LocalEvent(trace, decision, previous, digest("$trace|$decision|$previous")))
         return LocalResult(trace, allowed, reason, text)
     }
+    @Synchronized fun reject(reason: String): LocalResult = finish(UUID.randomUUID().toString(),false,reason)
     @Synchronized fun evidence(): List<LocalEvent> = chain.toList()
     @Synchronized fun execute(proposal: ToolProposal): LocalResult {
         val trace = UUID.randomUUID().toString()
@@ -51,10 +52,11 @@ internal class LocalAgent(private val principal: LocalPrincipal) {
         }
     }
     /** Deterministic routing only; no calibrated model confidence or cloud transport. */
-    fun route(query: String): LocalResult {
-        if (!InputLimits.valid(query)) return execute(ToolProposal("invalid",emptyMap()))
+    fun route(query: String): LocalResult = execute(propose(query))
+    fun propose(query: String): ToolProposal {
+        if (!InputLimits.valid(query)) return ToolProposal("invalid",emptyMap())
         val id = Regex("demo-[0-9]{3}",RegexOption.IGNORE_CASE).find(query)?.value?.lowercase()
-        return if (id != null) execute(ToolProposal("read_demo_patient_summary",mapOf("patient_id" to id)))
-        else execute(ToolProposal("search_reference_docs",mapOf("query" to query)))
+        return if (id != null) ToolProposal("read_demo_patient_summary",mapOf("patient_id" to id))
+        else ToolProposal("search_reference_docs",mapOf("query" to query))
     }
 }
