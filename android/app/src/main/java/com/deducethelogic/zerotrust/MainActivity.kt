@@ -44,10 +44,22 @@ class MainActivity : Activity() {
             text = "Run governed synthetic tool demo"
             setOnClickListener {
                 if (!active) {
+                    reviewProposal(localAgent.propose(input.text.toString()))
+                }
+            }
+        })
+        layout.addView(Button(this).apply {
+            text = "Run model-driven governed routing"
+            setOnClickListener { launchRouting() }
+        })
+        layout.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(layout)
+    }
+    private fun reviewProposal(proposal: ToolProposal) {
                     try {
                         val principal = LocalPrincipal("synthetic-demo",setOf("patient:read","docs:read"),setOf("demo-001"))
                         val (privateKey, publicKey) = DeviceKeys.load()
-                        val action = ActionSigner(privateKey,principal.subject).sign(localAgent.propose(input.text.toString()))
+                        val action = ActionSigner(privateKey,principal.subject).sign(proposal)
                         val (approvalPrivate, approvalPublic) = DeviceKeys.load("ztod-human-approval-v1")
                         val (auditPrivate, auditPublic) = DeviceKeys.load("ztod-audit-v1")
                         fun reject() {
@@ -70,11 +82,43 @@ class MainActivity : Activity() {
                             .setNegativeButton("Reject") { _,_ -> reject() }
                             .setOnCancelListener { reject() }.show()
                     } catch(e: Exception) { status.text="Denied: identity unavailable"; output.text="" }
+    }
+    private fun launchRouting() {
+        if (active) return
+        val query=input.text.toString()
+        if (!InputLimits.valid(query)) { status.text="Invalid input"; return }
+        active=true; stopRequested.set(false); run.isEnabled=false; bench.isEnabled=false; cancel.isEnabled=true
+        output.text=""; status.text="Generating bounded tool proposal locally"
+        worker.execute {
+            var decision=RouteDecision(null,"native_generation_failed")
+            try {
+                val local=EdgeEngine(ModelBundle.load(File(filesDir,"model")))
+                engine=local
+                local.load()
+                if (!stopRequested.get()) {
+                    val generated=StringBuilder()
+                    var overflow=false
+                    runOnUiThread { timer.postDelayed(stopTask,90_000) }
+                    val sample=local.generate(query,routing=true) { chunk ->
+                        if (chunk.length > ModelRouter.MAX_OUTPUT-generated.length) overflow=true
+                        else if (!overflow) generated.append(chunk)
+                    }
+                    if (!overflow && !stopRequested.get() && sample.optString("outcome")=="ok")
+                        decision=ModelRouter.decide(query,generated.toString())
+                }
+            } catch(e: Exception) { decision=RouteDecision(null,"native_generation_failed") }
+            finally {
+                engine?.close(); engine=null
+                runOnUiThread {
+                    timer.removeCallbacks(stopTask); active=false
+                    run.isEnabled=true; bench.isEnabled=true; cancel.isEnabled=false
+                    if (!isFinishing && !isDestroyed && !stopRequested.get()) {
+                        status.text=decision.reason
+                        decision.proposal?.let { reviewProposal(it) }
+                    }
                 }
             }
-        })
-        layout.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(layout)
+        }
     }
     private fun requestStop() {
         stopRequested.set(true)
