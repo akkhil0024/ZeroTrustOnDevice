@@ -1,0 +1,8 @@
+# Cryptographic action identity
+The Android demo signs a deterministic length-prefixed binary envelope (version, subject, audience, issue/expiry, nonce, tool, sorted arguments) using AndroidKeyStore P-256 SHA256withECDSA. This is DER ECDSA, not a JOSE ES256 JWT. The gateway pins the local public key and configured principal, verifies the envelope, consumes a nonce synchronously in app-private preferences, then invokes the existing scoped read-only agent. No model-provided identity or scope is trusted. The demo signer is automatically invoked by trusted UI code; this is not human approval or user authentication.
+
+## Limits
+Same-process trust boundary, no remote attestation or hardware-backed key guarantee. Replay storage is single-process and subject to app-data rollback/reset and wall-clock changes. At ledger capacity it fails closed; recovery/rotation needs design. Scope policy is local configuration, not a signed delegated scope claim. Audit is still in memory and lacks durable anchoring. Existing LocalAgent direct calls remain available for baseline tests; only the new UI path uses SignedGateway. No Android MCP transport or model-driven tool execution. No production claims.
+
+## Validation
+Run gradle -p android :app:testDebugUnitTest :app:assembleDebug with JDK 17 and SDK 35. CryptoIdentityTest uses software EC keys to test tampering, audience, expiry, replay and cross-record denial. On physical Android test Keystore generation, restart replay persistence, key invalidation, storage failure and offline operation. Tests and Android build have not been executed in this session. No device metrics claimed.
