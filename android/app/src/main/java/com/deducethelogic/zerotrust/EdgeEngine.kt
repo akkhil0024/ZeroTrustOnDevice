@@ -23,9 +23,9 @@ internal class EdgeEngine(private val bundle: ModelBundle) : AutoCloseable {
         loadMs = SystemClock.elapsedRealtime() - start
     }
     fun cancel() { cancelled.set(true); synchronized(lock) { if (generating.get()) module?.stop() } }
-    fun generate(input: String, onChunk: (String) -> Unit): JSONObject {
+    fun generate(input: String, routing: Boolean = false, onChunk: (String) -> Unit): JSONObject {
         val m = synchronized(lock) { checkNotNull(module) { "model_not_loaded" } }
-        val prompt = InputLimits.prompt(input)
+        val prompt = if (routing) ModelRouter.prompt(input) else InputLimits.prompt(input)
         check(!cancelled.get()) { "cancelled" }
         val start = SystemClock.elapsedRealtime()
         var first: Long? = null
