@@ -44,9 +44,23 @@ class MainActivity : Activity() {
             text = "Run governed synthetic tool demo"
             setOnClickListener {
                 if (!active) {
-                    val result = localAgent.route(input.text.toString())
+                    val result = try {
+                        val principal = LocalPrincipal("synthetic-demo",setOf("patient:read","docs:read"),setOf("demo-001"))
+                        val (privateKey, publicKey) = DeviceKeys.load()
+                        val ledger = getSharedPreferences("signed_action_replay", MODE_PRIVATE)
+                        val gateway = SignedGateway(publicKey,principal,localAgent,{ nonce, expiry ->
+                            synchronized(DeviceKeys) {
+                                val now = System.currentTimeMillis()/1000
+                                val edit = ledger.edit()
+                                ledger.all.forEach { (k,v) -> if (v is Long && v <= now) edit.remove(k) }
+                                if (ledger.contains(nonce) || ledger.all.size >= 4096) false
+                                else edit.putLong(nonce,expiry).commit()
+                            }
+                        })
+                        gateway.execute(ActionSigner(privateKey,principal.subject).sign(localAgent.propose(input.text.toString())))
+                    } catch (e: Exception) { localAgent.reject("identity_unavailable") }
                     val event = localAgent.evidence().last()
-                    status.text = "Deterministic local tool demo (not model inference)"
+                    status.text = "Signed local tool demo (not model inference)"
                     output.text = "Allowed: ${result.allowed}\nReason: ${result.reason}\n${result.text}\nTrace: ${result.trace}\nEvidence hash: ${event.hash}"
                 }
             }
