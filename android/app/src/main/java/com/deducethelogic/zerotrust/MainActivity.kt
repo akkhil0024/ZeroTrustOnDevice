@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var bench: Button
     private lateinit var cancel: Button
     private var active = false
+    private val localAgent = LocalAgent(LocalPrincipal("synthetic-demo", setOf("patient:read","docs:read"), setOf("demo-001")))
     private val stopTask = Runnable { requestStop(); status.text = "Time limit reached; stopping native generation." }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +40,31 @@ class MainActivity : Activity() {
         output = TextView(this).apply { textIsSelectable = true }
         val scroll = ScrollView(this).apply { addView(output) }
         layout.addView(status); layout.addView(input); layout.addView(run); layout.addView(bench); layout.addView(cancel)
+        layout.addView(Button(this).apply {
+            text = "Run governed synthetic tool demo"
+            setOnClickListener {
+                if (!active) {
+                    val result = try {
+                        val principal = LocalPrincipal("synthetic-demo",setOf("patient:read","docs:read"),setOf("demo-001"))
+                        val (privateKey, publicKey) = DeviceKeys.load()
+                        val ledger = getSharedPreferences("signed_action_replay", MODE_PRIVATE)
+                        val gateway = SignedGateway(publicKey,principal,localAgent,{ nonce, expiry ->
+                            synchronized(DeviceKeys) {
+                                val now = System.currentTimeMillis()/1000
+                                val edit = ledger.edit()
+                                ledger.all.forEach { (k,v) -> if (v is Long && v <= now) edit.remove(k) }
+                                if (ledger.contains(nonce) || ledger.all.size >= 4096) false
+                                else edit.putLong(nonce,expiry).commit()
+                            }
+                        })
+                        gateway.execute(ActionSigner(privateKey,principal.subject).sign(localAgent.propose(input.text.toString())))
+                    } catch (e: Exception) { localAgent.reject("identity_unavailable") }
+                    val event = localAgent.evidence().last()
+                    status.text = "Signed local tool demo (not model inference)"
+                    output.text = "Allowed: ${result.allowed}\nReason: ${result.reason}\n${result.text}\nTrace: ${result.trace}\nEvidence hash: ${event.hash}"
+                }
+            }
+        })
         layout.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(layout)
     }
